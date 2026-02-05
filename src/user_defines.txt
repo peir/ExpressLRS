@@ -13,6 +13,11 @@
 # Leave commented to use traditional binding
 #-DMY_BINDING_PHRASE="default ExpressLRS binding phrase"
 
+### XOR ENCRYPTION: ###
+# Uncomment to enable simple XOR encryption of OTA packets.
+# Both TX and RX must be compiled with the same key to communicate.
+#-DXOR_ENCRYPTION_KEY="my secret key"
+
 
 ### REGULATORY DOMAIN: ###
 

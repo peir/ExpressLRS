@@ -25,6 +25,20 @@ static Crc2Byte ota_crc;
 ValidatePacketCrc_t OtaValidatePacketCrc;
 GeneratePacketCrc_t OtaGeneratePacketCrc;
 
+// XOR encryption with compile-time key
+#if defined(XOR_KEY_BYTES)
+static const uint8_t xorKey[] = { XOR_KEY_BYTES };
+static constexpr uint8_t XOR_KEY_LEN = sizeof(xorKey);
+
+static void ICACHE_RAM_ATTR OtaXorCipher(uint8_t *data, uint8_t len)
+{
+    for (uint8_t i = 0; i < len; i++)
+    {
+        data[i] ^= xorKey[i % XOR_KEY_LEN];
+    }
+}
+#endif
+
 void OtaUpdateCrcInitFromUid()
 {
 #if OTA_VERSION_ID > 15
@@ -463,6 +477,9 @@ bool ICACHE_RAM_ATTR UnpackChannelData8ch(OTA_Packet_s const * const otaPktPtr, 
 
 bool ICACHE_RAM_ATTR ValidatePacketCrcFull(OTA_Packet_s * const otaPktPtr)
 {
+#if defined(XOR_KEY_BYTES)
+    OtaXorCipher((uint8_t*)otaPktPtr, OTA8_PACKET_SIZE);
+#endif
     uint16_t nonceValidator = (otaPktPtr->std.type == PACKET_TYPE_SYNC) ? 0 : OtaNonce;
     uint16_t const calculatedCRC =
         ota_crc.calc((uint8_t*)otaPktPtr, OTA8_CRC_CALC_LEN, OtaCrcInitializer ^ nonceValidator);
@@ -471,6 +488,9 @@ bool ICACHE_RAM_ATTR ValidatePacketCrcFull(OTA_Packet_s * const otaPktPtr)
 
 bool ICACHE_RAM_ATTR ValidatePacketCrcStd(OTA_Packet_s * const otaPktPtr)
 {
+#if defined(XOR_KEY_BYTES)
+    OtaXorCipher((uint8_t*)otaPktPtr, OTA4_PACKET_SIZE);
+#endif
     uint16_t const inCRC = ((uint16_t)otaPktPtr->std.crcHigh << 8) + otaPktPtr->std.crcLow;
 
     // Zero the crcHigh bits, as the CRC is calculated before it is ORed in
@@ -487,6 +507,9 @@ void ICACHE_RAM_ATTR GeneratePacketCrcFull(OTA_Packet_s * const otaPktPtr)
 {
     uint16_t nonceValidator = (otaPktPtr->std.type == PACKET_TYPE_SYNC) ? 0 : OtaNonce;
     otaPktPtr->full.crc = ota_crc.calc((uint8_t*)otaPktPtr, OTA8_CRC_CALC_LEN, OtaCrcInitializer ^ nonceValidator);
+#if defined(XOR_KEY_BYTES)
+    OtaXorCipher((uint8_t*)otaPktPtr, OTA8_PACKET_SIZE);
+#endif
 }
 
 void ICACHE_RAM_ATTR GeneratePacketCrcStd(OTA_Packet_s * const otaPktPtr)
@@ -495,6 +518,9 @@ void ICACHE_RAM_ATTR GeneratePacketCrcStd(OTA_Packet_s * const otaPktPtr)
     uint16_t crc = ota_crc.calc((uint8_t*)otaPktPtr, OTA4_CRC_CALC_LEN, OtaCrcInitializer ^ nonceValidator);
     otaPktPtr->std.crcHigh = (crc >> 8);
     otaPktPtr->std.crcLow  = crc;
+#if defined(XOR_KEY_BYTES)
+    OtaXorCipher((uint8_t*)otaPktPtr, OTA4_PACKET_SIZE);
+#endif
 }
 
 void OtaUpdateSerializers(OtaSwitchMode_e const switchMode, uint8_t packetSize)

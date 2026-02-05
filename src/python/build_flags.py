@@ -74,6 +74,12 @@ def process_build_flag(define):
             define = "-DMY_UID=" + UIDbytes
             sys.stdout.write("\u001b[32mUID bytes: " + UIDbytes + "\n")
             sys.stdout.flush()
+        if "XOR_ENCRYPTION_KEY" in define:
+            xorKeyHash = hashlib.md5(define.encode()).digest()
+            xorKeyBytes = ",".join(list(map(str, xorKeyHash)))
+            define = "-DXOR_KEY_BYTES=" + xorKeyBytes
+            sys.stdout.write("\u001b[32mXOR encryption key enabled\n")
+            sys.stdout.flush()
         if "HOME_WIFI_SSID=" in define:
             parts = re.search(r"(.*)=\w*\"(.*)\"$", define)
             if parts and parts.group(2):

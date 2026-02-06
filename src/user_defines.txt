@@ -14,7 +14,8 @@
 #-DMY_BINDING_PHRASE="default ExpressLRS binding phrase"
 
 ### XOR ENCRYPTION: ###
-# Uncomment to enable simple XOR encryption of OTA packets.
+# Uncomment to enable simple XOR encryption of telemetry data packets (e.g. GPS).
+# RC channel data, sync, and link stats packets are left unencrypted.
 # Both TX and RX must be compiled with the same key to communicate.
 #-DXOR_ENCRYPTION_KEY="my secret key"
 

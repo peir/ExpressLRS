@@ -25,14 +25,16 @@ static Crc2Byte ota_crc;
 ValidatePacketCrc_t OtaValidatePacketCrc;
 GeneratePacketCrc_t OtaGeneratePacketCrc;
 
-// XOR encryption with compile-time key
+// XOR encryption with compile-time key (only applied to DATA packets)
 #if defined(XOR_KEY_BYTES)
 static const uint8_t xorKey[] = { XOR_KEY_BYTES };
 static constexpr uint8_t XOR_KEY_LEN = sizeof(xorKey);
 
 static void ICACHE_RAM_ATTR OtaXorCipher(uint8_t *data, uint8_t len)
 {
-    for (uint8_t i = 0; i < len; i++)
+    // Skip byte 0 which contains the packet type bits, so the receiver
+    // can identify DATA packets before decrypting
+    for (uint8_t i = 1; i < len; i++)
     {
         data[i] ^= xorKey[i % XOR_KEY_LEN];
     }
@@ -478,7 +480,9 @@ bool ICACHE_RAM_ATTR UnpackChannelData8ch(OTA_Packet_s const * const otaPktPtr, 
 bool ICACHE_RAM_ATTR ValidatePacketCrcFull(OTA_Packet_s * const otaPktPtr)
 {
 #if defined(XOR_KEY_BYTES)
-    OtaXorCipher((uint8_t*)otaPktPtr, OTA8_PACKET_SIZE);
+    // Byte 0 is unencrypted so packet type is readable
+    if ((otaPktPtr->full.rc.packetType) == PACKET_TYPE_DATA)
+        OtaXorCipher((uint8_t*)otaPktPtr, OTA8_PACKET_SIZE);
 #endif
     uint16_t nonceValidator = (otaPktPtr->std.type == PACKET_TYPE_SYNC) ? 0 : OtaNonce;
     uint16_t const calculatedCRC =
@@ -489,7 +493,9 @@ bool ICACHE_RAM_ATTR ValidatePacketCrcFull(OTA_Packet_s * const otaPktPtr)
 bool ICACHE_RAM_ATTR ValidatePacketCrcStd(OTA_Packet_s * const otaPktPtr)
 {
 #if defined(XOR_KEY_BYTES)
-    OtaXorCipher((uint8_t*)otaPktPtr, OTA4_PACKET_SIZE);
+    // Byte 0 is unencrypted so packet type is readable
+    if (otaPktPtr->std.type == PACKET_TYPE_DATA)
+        OtaXorCipher((uint8_t*)otaPktPtr, OTA4_PACKET_SIZE);
 #endif
     uint16_t const inCRC = ((uint16_t)otaPktPtr->std.crcHigh << 8) + otaPktPtr->std.crcLow;
 
@@ -508,7 +514,8 @@ void ICACHE_RAM_ATTR GeneratePacketCrcFull(OTA_Packet_s * const otaPktPtr)
     uint16_t nonceValidator = (otaPktPtr->std.type == PACKET_TYPE_SYNC) ? 0 : OtaNonce;
     otaPktPtr->full.crc = ota_crc.calc((uint8_t*)otaPktPtr, OTA8_CRC_CALC_LEN, OtaCrcInitializer ^ nonceValidator);
 #if defined(XOR_KEY_BYTES)
-    OtaXorCipher((uint8_t*)otaPktPtr, OTA8_PACKET_SIZE);
+    if ((otaPktPtr->full.rc.packetType) == PACKET_TYPE_DATA)
+        OtaXorCipher((uint8_t*)otaPktPtr, OTA8_PACKET_SIZE);
 #endif
 }
 
@@ -519,7 +526,8 @@ void ICACHE_RAM_ATTR GeneratePacketCrcStd(OTA_Packet_s * const otaPktPtr)
     otaPktPtr->std.crcHigh = (crc >> 8);
     otaPktPtr->std.crcLow  = crc;
 #if defined(XOR_KEY_BYTES)
-    OtaXorCipher((uint8_t*)otaPktPtr, OTA4_PACKET_SIZE);
+    if (otaPktPtr->std.type == PACKET_TYPE_DATA)
+        OtaXorCipher((uint8_t*)otaPktPtr, OTA4_PACKET_SIZE);
 #endif
 }
 

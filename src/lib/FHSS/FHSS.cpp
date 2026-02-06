@@ -1,4 +1,5 @@
 #include "FHSS.h"
+#include "AFH.h"
 #include "logging.h"
 #include "options.h"
 #include <string.h>
@@ -87,6 +88,8 @@ void FHSSrandomiseFHSSsequence(const uint32_t seed)
 
     DBGLN("Primary Domain %s, %u channels, sync=%u",
         FHSSconfig->domain, FHSSconfig->freq_count, sync_channel);
+
+    AFH.init(FHSSconfig->freq_count, sync_channel);
 
     FHSSrandomiseFHSSsequenceBuild(seed, FHSSconfig->freq_count, sync_channel, FHSSsequence);
 

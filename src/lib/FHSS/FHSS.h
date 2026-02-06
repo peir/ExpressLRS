@@ -2,6 +2,7 @@
 
 #include "targets.h"
 #include "random.h"
+#include "AFH.h"
 
 #if defined(RADIO_SX127X)
 #define FreqCorrectionMax ((int32_t)(100000/FREQ_STEP))
@@ -140,18 +141,35 @@ static inline void FHSSsetCurrIndex(const uint8_t value)
     FHSSptr = value % FHSSgetSequenceCount();
 }
 
-// Advance the pointer to the next hop and return the frequency of that channel
+// Get the raw channel index at the current sequence pointer (before AFH remapping).
+// Used by AFH to track per-channel quality.
+static inline uint8_t FHSSgetCurrChannelIdx()
+{
+    if (FHSSusePrimaryFreqBand)
+    {
+        return FHSSsequence[FHSSptr];
+    }
+    else
+    {
+        return FHSSsequence_DualBand[FHSSptr];
+    }
+}
+
+// Advance the pointer to the next hop and return the frequency of that channel.
+// When AFH is active, blacklisted channels are remapped to the next clean channel.
 static inline uint32_t FHSSgetNextFreq()
 {
     FHSSptr = (FHSSptr + 1) % FHSSgetSequenceCount();
 
     if (FHSSusePrimaryFreqBand)
     {
-        return FHSSconfig->freq_start + (freq_spread * FHSSsequence[FHSSptr] / FREQ_SPREAD_SCALE) - FreqCorrection;
+        uint8_t channelIdx = AFH.getEffectiveChannel(FHSSsequence[FHSSptr]);
+        return FHSSconfig->freq_start + (freq_spread * channelIdx / FREQ_SPREAD_SCALE) - FreqCorrection;
     }
     else
     {
-        return FHSSconfigDualBand->freq_start + (freq_spread_DualBand * FHSSsequence_DualBand[FHSSptr] / FREQ_SPREAD_SCALE);
+        uint8_t channelIdx = AFH.getEffectiveChannel(FHSSsequence_DualBand[FHSSptr]);
+        return FHSSconfigDualBand->freq_start + (freq_spread_DualBand * channelIdx / FREQ_SPREAD_SCALE);
     }
 }
 
@@ -167,12 +185,14 @@ static inline const char *FHSSgetRegulatoryDomain()
     }
 }
 
-// Get frequency offset by half of the domain frequency range
+// Get frequency offset by half of the domain frequency range.
+// AFH remapping is applied to the offset index.
 static inline uint32_t FHSSGeminiFreq(uint8_t FHSSsequenceIdx)
 {
     uint32_t freq;
     uint32_t numfhss = FHSSgetChannelCount();
-    uint8_t offSetIdx = (FHSSsequenceIdx + (numfhss / 2)) % numfhss; 
+    uint8_t offSetIdx = (FHSSsequenceIdx + (numfhss / 2)) % numfhss;
+    offSetIdx = AFH.getEffectiveChannel(offSetIdx);
 
     if (FHSSusePrimaryFreqBand)
     {
@@ -191,17 +211,18 @@ static inline uint32_t FHSSgetGeminiFreq()
     if (FHSSuseDualBand)
     {
         // When using Dual Band there is no need to calculate an offset frequency. Unlike Gemini with 2 frequencies in the same band.
-        return FHSSconfigDualBand->freq_start + (FHSSsequence_DualBand[FHSSptr] * freq_spread_DualBand / FREQ_SPREAD_SCALE);
+        uint8_t channelIdx = AFH.getEffectiveChannel(FHSSsequence_DualBand[FHSSptr]);
+        return FHSSconfigDualBand->freq_start + (channelIdx * freq_spread_DualBand / FREQ_SPREAD_SCALE);
     }
     else
     {
         if (FHSSusePrimaryFreqBand)
         {
-            return FHSSGeminiFreq(FHSSsequence[FHSSgetCurrIndex()]);
+            return FHSSGeminiFreq(AFH.getEffectiveChannel(FHSSsequence[FHSSgetCurrIndex()]));
         }
         else
         {
-            return FHSSGeminiFreq(FHSSsequence_DualBand[FHSSgetCurrIndex()]);
+            return FHSSGeminiFreq(AFH.getEffectiveChannel(FHSSsequence_DualBand[FHSSgetCurrIndex()]));
         }
     }
 }

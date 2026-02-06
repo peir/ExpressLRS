@@ -6,6 +6,7 @@
 #include "stubborn_sender.h"
 #include "stubborn_receiver.h"
 
+#include "AFH.h"
 #include "CRSFParameters.h"
 #include "MeanAccumulator.h"
 #include "PFD.h"
@@ -782,6 +783,19 @@ void ICACHE_RAM_ATTR HWtimerCallbackTock()
     // For any serial drivers that need to send on a regular cadence (i.e. CRSF to betaflight)
     sendImmediateRC();
 
+    // Track per-channel failure for Adaptive Frequency Hopping
+    if (!LQCalc.currentIsSet() && connectionState == connected)
+    {
+        AFH.recordFailure(FHSSgetCurrChannelIdx());
+    }
+
+    // Periodically re-evaluate channel quality and update blacklist.
+    // Evaluate once per full FHSS sequence cycle (every sequenceCount packet slots).
+    if (FHSSgetCurrIndex() == 0 && connectionState == connected)
+    {
+        AFH.evaluate();
+    }
+
     OtaNonce++;
     HandleFHSS();
     updateDiversity();
@@ -811,6 +825,7 @@ void LostConnection(bool resumeRx)
     uplinkLQ = 0;
     LQCalc.reset();
     LQCalcDVDA.reset();
+    AFH.reset();
     LPF_Offset.init(0);
     LPF_OffsetDx.init(0);
     alreadyTLMresp = false;
@@ -1174,6 +1189,8 @@ bool ICACHE_RAM_ATTR ProcessRFPacket(SX12xxDriverCommon::rx_status const status)
 
     // Received a packet, that's the definition of LQ
     LQCalc.add();
+    // Track per-channel success for Adaptive Frequency Hopping
+    AFH.recordSuccess(FHSSgetCurrChannelIdx());
     // Extend sync duration since we've received a packet at this rate
     // but do not extend it indefinitely
     RFmodeCycleMultiplier = RFmodeCycleMultiplierSlow;
